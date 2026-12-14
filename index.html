@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Итоги года в TikTok</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0b10; --white: #fff; --grey: #9696a5; --dim: #3c3c48;
+    --cyan: #25f4ee; --pink: #fe2c55; --cell: #18181f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--white); overflow: hidden;
+    font-family: "Montserrat", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+
+  #app { position: fixed; inset: 0; max-width: 520px; margin: 0 auto; }
+  .bars { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 18px; right: 18px;
+    display: flex; gap: 5px; z-index: 20; }
+  .bars i { flex: 1; height: 3px; border-radius: 3px; background: var(--dim); transition: background .2s; }
+  .bars i.on { background: var(--white); }
+  .top { position: absolute; top: calc(24px + env(safe-area-inset-top)); left: 18px; right: 18px; z-index: 20;
+    display: flex; justify-content: space-between; color: var(--grey); font-size: 13px; font-weight: 600; }
+
+  .slide { position: absolute; inset: 0; padding: calc(80px + env(safe-area-inset-top)) 26px 40px;
+    display: none; flex-direction: column; overflow: hidden; padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
+  .slide.active { display: flex; animation: in .35s ease; }
+  @keyframes in { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
+  .glow { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; z-index: -1; }
+  .g-c { background: #147278; } .g-p { background: #7d1630; }
+
+  .content { position: relative; flex: 1; display: flex; flex-direction: column; }
+  .label { font-size: 21px; font-weight: 600; margin-bottom: 10px; }
+  .muted { color: var(--grey); font-weight: 500; }
+  .big { font-weight: 900; line-height: 1; letter-spacing: -1px;
+    text-shadow: -3px -2px 0 var(--cyan), 3px 2px 0 var(--pink); }
+  .x1 { font-size: 84px; } .x2 { font-size: 64px; } .x3 { font-size: 48px; }
+  .unit { font-size: 28px; font-weight: 800; margin-top: 8px; }
+  .sub { font-size: 17px; margin-top: 6px; }
+  .spacer { flex: 1; }
+
+  .chart { display: flex; align-items: flex-end; gap: 5px; height: 150px; margin-top: 28px; }
+  .chart div { flex: 1; border-radius: 5px; background: rgba(37,244,238,.5); min-height: 4px;
+    transform-origin: bottom; animation: grow .7s cubic-bezier(.2,.8,.2,1) both; }
+  .chart div.hl { background: var(--pink); }
+  .chart.h { gap: 3px; } .chart.h div { border-radius: 3px; }
+  @keyframes grow { from { transform: scaleY(0); } }
+  .ticks { display: flex; gap: 5px; margin-top: 8px; font-size: 11px; font-weight: 600; color: var(--grey); }
+  .ticks span { flex: 1; text-align: center; } .ticks span.hl { color: var(--white); }
+
+  .row { display: flex; gap: 14px; margin: 14px 0; }
+  .row .bar { width: 5px; border-radius: 3px; }
+  .row .v { font-size: 46px; font-weight: 900; line-height: 1.05; }
+  .row .c { font-size: 16px; color: var(--grey); font-weight: 500; }
+
+  .cover { align-items: center; justify-content: center; text-align: center; }
+  .cover .big { font-size: 62px; line-height: 1.05; }
+  .cover .big.y { font-size: 104px; }
+
+  .friend-name { text-align: center; margin: 36px 0 28px; font-size: 52px; word-break: break-all; }
+  .list { margin-top: 10px; }
+  .list div { display: flex; justify-content: space-between; font-size: 19px; font-weight: 700; padding: 8px 0; }
+  .list span { color: var(--grey); font-weight: 500; font-size: 15px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 24px; }
+  .grid div { background: var(--cell); border: 1px solid #2d2d3a; border-radius: 18px; padding: 16px; }
+  .grid b { display: block; font-size: 28px; font-weight: 900; }
+  .grid span { font-size: 13px; color: var(--grey); font-weight: 500; }
+
+  .btn { display: block; width: 100%; border: 0; border-radius: 16px; padding: 16px; font: inherit;
+    font-size: 17px; font-weight: 800; color: #fff; background: var(--pink); cursor: pointer; position: relative; z-index: 30; }
+  .btn.ghost { background: #1e1e28; border: 1px solid #33334a; margin-top: 10px; }
+  .btn:active { transform: scale(.98); }
+
+  /* Закрытые слайды */
+  .locked .blur { filter: blur(14px); opacity: .8; pointer-events: none; }
+  .lock { position: absolute; left: 0; right: 0; bottom: 44px; padding: 0 26px; z-index: 25; text-align: center; }
+  .lock .ic { font-size: 44px; margin-bottom: 6px; }
+  .lock h3 { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+  .lock p { color: var(--grey); font-size: 15px; font-weight: 500; margin-bottom: 16px; }
+  .mask { letter-spacing: 2px; }
+
+  .hint { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 0; right: 0;
+    text-align: center; color: var(--grey); font-size: 13px; font-weight: 600; z-index: 20; animation: blink 2s infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .demo { position: absolute; top: calc(48px + env(safe-area-inset-top)); left: 18px; right: 18px; z-index: 21;
+    background: rgba(254,44,85,.16); border: 1px solid rgba(254,44,85,.5); border-radius: 12px;
+    padding: 8px 12px; font-size: 13px; font-weight: 600; text-align: center; }
+
+  #done { position: fixed; inset: 0; background: rgba(11,11,16,.96); z-index: 50; display: none;
+    flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; }
+  #done .big { font-size: 40px; margin: 18px 0 10px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="done">
+  <div style="font-size:64px">🎉</div>
+  <div class="big">Оплачено!</div>
+  <p class="muted" style="font-size:17px;margin-bottom:26px">Полные итоги уже ждут тебя в чате с ботом — нажми кнопку «Итоги года» в сообщении.</p>
+  <button class="btn" onclick="closeApp()">Вернуться в чат</button>
+</div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+const MONTHS = ["Я","Ф","М","А","М","И","И","А","С","О","Н","Д"];
+const MONTHS_PREP = ["январе","феврале","марте","апреле","мае","июне","июле","августе","сентябре","октябре","ноябре","декабре"];
+const MONTHS_GEN = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+const MASK = "@•••••••";
+
+const q = new URLSearchParams(location.search);
+const BOT = q.get("b") || "";
+const INVOICE = q.get("i") || "";
+const PRICE = q.get("p") || "100";
+let D = null;
+try {
+  const raw = (q.get("d") || "").replace(/-/g, "+").replace(/_/g, "/");
+  D = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw), c => c.charCodeAt(0))));
+} catch (e) { D = null; }
+
+// ---------- утилиты ----------
+const fmt = n => Math.round(n).toLocaleString("ru-RU").replace(/,/g, " ");
+const plural = (n, a, b, c) => { n = Math.abs(n) % 100; const m = n % 10;
+  if (n > 10 && n < 20) return c; if (m > 1 && m < 5) return b; if (m === 1) return a; return c; };
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const fake = () => fmt(1000 + Math.floor(Math.random() * 9000));
+const peak = a => a.reduce((best, v, i) => v > a[best] ? i : best, 0);
+const glows = [
+  [["g-c", "-20%", "-8%", 380], ["g-p", "55%", "65%", 420]],
+  [["g-c", "50%", "-10%", 360], ["g-p", "-25%", "70%", 400]],
+  [["g-c", "-30%", "40%", 360], ["g-p", "60%", "-8%", 380]],
+  [["g-c", "45%", "75%", 420], ["g-p", "-20%", "-10%", 360]],
+];
+const glowHtml = v => glows[v % 4].map(([c, l, t, s]) =>
+  `<div class="glow ${c}" style="left:${l};top:${t};width:${s}px;height:${s}px"></div>`).join("");
+const num = (n, cls = "x1") => `<div class="big ${cls}" data-count="${n}">${fmt(n)}</div>`;
+const chart = (vals, hl, h) => `<div class="chart ${h ? "h" : ""}">${vals.map((v, i) =>
+  `<div class="${i === hl ? "hl" : ""}" style="height:${Math.max(3, 100 * v / Math.max(...vals, 1))}%;animation-delay:${i * 25}ms"></div>`).join("")}</div>`;
+const row = (v, c, color) => `<div class="row"><div class="bar" style="background:${color}"></div>
+  <div><div class="v" data-count="${typeof v === "number" ? v : ""}">${typeof v === "number" ? 0 : v}</div><div class="c">${c}</div></div></div>`;
+const lockBlock = (title, text) => `<div class="lock">
+  <div class="ic">🔒</div><h3>${title}</h3><p>${text}</p>
+  <button class="btn" onclick="pay(event)">Открыть всё за ${PRICE} ⭐</button></div>`;
+
+// ---------- слайды ----------
+function build(d) {
+  const S = [];
+  const full = !!d.full;
+  const pm = peak(d.mo);
+
+  S.push(`<div class="content cover">
+    <div class="big">ТВОЙ</div><div class="big">TIKTOK</div><div class="big y">${d.y}</div>
+    <div class="muted" style="font-size:22px;margin-top:26px">итоги года</div>
+    ${d.u ? `<div style="font-size:20px;font-weight:700;margin-top:10px">@${esc(d.u)}</div>` : ""}
+  </div>`);
+
+  S.push(`<div class="content">
+    <div class="label">За год ты посмотрел</div>${num(d.w)}
+    <div class="unit">видео</div><div class="sub muted">≈ ${fmt(d.pd)} в день</div>
+    <div class="spacer"></div>${chart(d.mo, pm)}
+    <div class="ticks">${MONTHS.map((m, i) => `<span class="${i === pm ? "hl" : ""}">${m}</span>`).join("")}</div>
+    <div class="sub muted" style="margin-top:18px">Больше всего — в ${MONTHS_PREP[pm]}:</div>
+    <div style="font-size:24px;font-weight:800">${fmt(d.mo[pm])} видео</div>
+  </div>`);
+
+  if (full) {
+    S.push(`<div class="content"><div class="label">Что зацепило</div><div style="height:24px"></div>
+      ${d.l ? row(d.l, plural(d.l, "лайк", "лайка", "лайков"), "var(--pink)") : ""}
+      ${d.f ? row(d.f, "сохранено в избранное", "var(--cyan)") : ""}
+      ${d.s ? row(d.s, plural(d.s, "раз поделился видео", "раза поделился видео", "раз поделился видео"), "#fff") : ""}
+      ${d.c ? row(d.c, plural(d.c, "комментарий", "комментария", "комментариев"), "var(--grey)") : ""}
+      <div class="spacer"></div>
+      ${d.w && d.l ? `<div class="muted">Лайкал примерно каждое ${Math.max(1, Math.round(d.w / d.l))}-е видео</div>` : ""}
+    </div>`);
+
+    const ph = peak(d.h);
+    S.push(`<div class="content"><div class="label">Твой ритм</div>
+      <div class="big x1">${String(ph).padStart(2, "0")}:00</div>
+      <div class="sub muted">любимое время для ленты</div>
+      ${chart(d.h, ph, true)}
+      <div class="ticks">${d.h.map((_, i) => `<span>${i % 6 === 0 ? i : ""}</span>`).join("")}</div>
+      <div class="spacer"></div>
+      ${d.bd ? `<div class="muted">Рекордный день</div><div style="font-size:24px;font-weight:800;margin-bottom:16px">${
+        +d.bd[0].slice(8)} ${MONTHS_GEN[+d.bd[0].slice(5, 7) - 1]} — ${fmt(d.bd[1])} видео</div>` : ""}
+      <div class="muted">После полуночи (0:00–6:00)</div>
+      <div style="font-size:24px;font-weight:800">${d.ns}% просмотров</div>
+    </div>`);
+
+    if (d.mt) S.push(`<div class="content"><div class="label">Ты отправил друзьям</div>${num(d.vs)}
+      <div class="unit">видео</div><div style="height:30px"></div>
+      ${row(d.mt, plural(d.mt, "сообщение", "сообщения", "сообщений") + " в личке", "var(--cyan)")}
+      ${row(d.ac, plural(d.ac, "чат", "чата", "чатов") + " с перепиской", "var(--pink)")}
+      <div class="spacer"></div>
+      ${d.tr ? `<div class="muted">Больше всего видео получил(а)</div>
+        <div style="font-size:24px;font-weight:800">@${esc(d.tr[0])} — ${fmt(d.tr[1])}</div>` : ""}
+    </div>`);
+
+    if (d.fr && d.fr.length) {
+      const [bf, ...rest] = d.fr;
+      S.push(`<div class="content"><div class="label">Твой самый близкий<br>друг года 👑</div>
+        <div class="big friend-name fit">@${esc(bf[0])}</div>
+        ${row(bf[1], plural(bf[1], "сообщение", "сообщения", "сообщений"), "var(--pink)")}
+        ${row(bf[2], "видео переслали друг другу", "var(--cyan)")}
+        ${rest.length ? `<div class="muted" style="margin-top:12px">Дальше в топе</div><div class="list">${
+          rest.map((f, i) => `<div>${i + 2}. @${esc(f[0])}<span>${fmt(f[1])} сообщ.</span></div>`).join("")}</div>` : ""}
+      </div>`);
+    }
+
+    S.push(`<div class="content"><div class="muted label">Твой тип года</div>
+      ${d.p[0].split(" ").map(w => `<div class="big x2 fit" style="line-height:1.1">${esc(w)}</div>`).join("")}
+      <div class="sub muted" style="margin-top:12px">${esc(d.p[1])}</div>
+      <div class="grid">
+        <div><b data-count="${d.w}">0</b><span>видео</span></div>
+        <div><b data-count="${d.l}">0</b><span>${plural(d.l, "лайк", "лайка", "лайков")}</span></div>
+        <div><b data-count="${d.vs}">0</b><span>отправил друзьям</span></div>
+        <div><b data-count="${d.mt}">0</b><span>${plural(d.mt, "сообщение", "сообщения", "сообщений")}</span></div>
+      </div>
+      <div class="spacer"></div>
+      ${d.demo ? "" : `<button class="btn" onclick="go(event,'slides')">🖼 Слайды для TikTok</button>
+      <button class="btn ghost" onclick="go(event,'bear')">🧸 Мишка за репост</button>`}
+    </div>`);
+  } else {
+    // ---- тизер: реальных закрытых цифр здесь нет вообще ----
+    S.push(`<div class="content locked"><div class="blur">
+      <div class="label">Что зацепило</div><div style="height:24px"></div>
+      ${row(fake(), "лайков", "var(--pink)")}${row(fake(), "сохранено в избранное", "var(--cyan)")}
+      ${row(fake(), "раз поделился видео", "#fff")}</div>
+      ${lockBlock("Лайки, избранное и репосты", "Посмотри, сколько всего тебя зацепило за год")}</div>`);
+
+    S.push(`<div class="content locked"><div class="blur">
+      <div class="label">Твой ритм</div><div class="big x1">??:00</div>
+      ${chart([3,2,1,1,1,1,1,2,3,3,4,4,4,5,5,5,6,6,7,8,9,10,9,8], -1, true)}</div>
+      ${lockBlock("Твой ритм", "Любимый час, рекордный день и сколько ты смотрел ночью")}</div>`);
+
+    S.push(`<div class="content locked"><div class="blur">
+      <div class="label">Ты отправил друзьям</div><div class="big x1">${fake()}</div><div class="unit">видео</div>
+      ${row(fake(), "сообщений в личке", "var(--cyan)")}${row("12", "чатов с перепиской", "var(--pink)")}</div>
+      ${lockBlock("Переписки и пересланные видео", "Сколько видео ты отправил друзьям и сколько написал сообщений")}</div>`);
+
+    if (d.hasf) S.push(`<div class="content locked">
+      <div class="label">Твой самый близкий<br>друг года 👑</div>
+      <div class="big friend-name mask">${MASK}</div>
+      <div class="blur">${row(fake(), "сообщений", "var(--pink)")}${row(fake(), "видео переслали друг другу", "var(--cyan)")}</div>
+      ${lockBlock("Кто это? 👀", "Узнай, с кем ты общался в TikTok больше всех")}</div>`);
+
+    S.push(`<div class="content locked"><div class="blur">
+      <div class="muted label">Твой тип года</div><div class="big x2">Ночной скроллер</div>
+      <div class="grid"><div><b>${fake()}</b></div><div><b>${fake()}</b></div><div><b>${fake()}</b></div><div><b>${fake()}</b></div></div></div>
+      ${lockBlock("Твой тип года", "И все итоги одним слайдом — для сторис и TikTok")}</div>`);
+  }
+  return S;
+}
+
+// ---------- просмотр ----------
+let slides = [], cur = 0;
+function render() {
+  const app = document.getElementById("app");
+  if (!D) {
+    app.innerHTML = `<div class="slide active">${glowHtml(0)}<div class="content cover">
+      <div class="big x2">ИТОГИ ГОДА</div>
+      <p class="muted" style="font-size:18px;margin-top:20px">Пришли боту архив с данными TikTok — и здесь появятся твои итоги.</p>
+      </div></div>`;
+    return;
+  }
+  slides = build(D);
+  app.innerHTML =
+    `<div class="bars">${slides.map(() => "<i></i>").join("")}</div>` +
+    `<div class="top"><span>${D.u ? "@" + esc(D.u) : "TikTok"}</span><span>итоги ${D.y}</span></div>` +
+    (D.demo ? `<div class="demo">Это пример. Пришли боту свой архив — увидишь свои итоги</div>` : "") +
+    slides.map((s, i) => `<div class="slide">${glowHtml(i)}${s}</div>`).join("") +
+    `<div class="hint" id="hint">нажми, чтобы листать →</div>`;
+  show(0);
+}
+
+function show(i) {
+  cur = Math.max(0, Math.min(slides.length - 1, i));
+  document.querySelectorAll(".slide").forEach((el, k) => el.classList.toggle("active", k === cur));
+  document.querySelectorAll(".bars i").forEach((el, k) => el.classList.toggle("on", k <= cur));
+  const hint = document.getElementById("hint");
+  if (hint) hint.style.display = cur === slides.length - 1 ? "none" : "";
+  const el = document.querySelectorAll(".slide")[cur];
+  fitText(el);
+  countUp(el);
+}
+
+// Уменьшает шрифт, пока текст не влезет по ширине
+function fitText(root) {
+  root.querySelectorAll(".fit, .big[data-count]").forEach(el => {
+    if (el.dataset.fitted) return;
+    el.style.whiteSpace = "nowrap";
+    const max = el.clientWidth - 8;
+    const r = document.createRange(); r.selectNodeContents(el);
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (r.getBoundingClientRect().width > max && size > 18) { size -= 2; el.style.fontSize = size + "px"; }
+    el.dataset.fitted = "1";
+  });
+}
+
+function countUp(root) {
+  root.querySelectorAll("[data-count]").forEach(el => {
+    const target = +el.dataset.count;
+    if (!el.dataset.count || isNaN(target)) return;
+    const t0 = performance.now(), dur = 900;
+    const step = t => {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(target * e);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+document.addEventListener("click", e => {
+  if (e.target.closest("button") || !slides.length) return;
+  const x = e.clientX / window.innerWidth;
+  haptic("light");
+  show(x < 0.3 ? cur - 1 : cur + 1);
+});
+let sx = null;
+document.addEventListener("touchstart", e => { sx = e.touches[0].clientX; }, { passive: true });
+document.addEventListener("touchend", e => {
+  if (sx === null) return;
+  const dx = e.changedTouches[0].clientX - sx; sx = null;
+  if (Math.abs(dx) > 60) { e.preventDefault(); show(dx < 0 ? cur + 1 : cur - 1); }
+});
+
+// ---------- Telegram ----------
+function haptic(kind) { try { tg.HapticFeedback.impactOccurred(kind); } catch (e) {} }
+function closeApp() { if (tg) tg.close(); }
+
+function pay(e) {
+  e.stopPropagation();
+  if (!tg || !INVOICE || !tg.openInvoice) {
+    alert("Оплата работает только внутри Telegram");
+    return;
+  }
+  haptic("medium");
+  tg.openInvoice("https://t.me/$" + INVOICE, status => {
+    if (status === "paid") {
+      try { tg.HapticFeedback.notificationOccurred("success"); } catch (err) {}
+      document.getElementById("done").style.display = "flex";
+    }
+  });
+}
+
+function go(e, what) {
+  e.stopPropagation();
+  if (tg && BOT) tg.openTelegramLink(`https://t.me/${BOT}?start=${what}`);
+}
+
+if (tg) {
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor("#0b0b10"); tg.setBackgroundColor("#0b0b10"); } catch (e) {}
+  try { tg.disableVerticalSwipes(); } catch (e) {}
+}
+render();
+</script>
+</body>
+</html>
