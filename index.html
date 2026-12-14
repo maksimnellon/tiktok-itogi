@@ -26,7 +26,7 @@
     display: flex; justify-content: space-between; color: var(--grey); font-size: 13px; font-weight: 600; }
 
   .slide { position: absolute; inset: 0; padding: calc(80px + env(safe-area-inset-top)) 26px 40px;
-    display: none; flex-direction: column; overflow: hidden; padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+    display: none; flex-direction: column; overflow: hidden; padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
   .slide.active { display: flex; animation: in .35s ease; }
   @keyframes in { from { opacity: 0; } to { opacity: 1; } }
   .bg0 { background: radial-gradient(circle at 5% 8%, rgba(20,114,120,.75), transparent 48%),
@@ -84,16 +84,25 @@
 
   /* Закрытые слайды */
   .locked .blur { filter: blur(14px); opacity: .8; pointer-events: none; }
-  .lock { position: absolute; left: 0; right: 0; bottom: 4px; padding: 0 26px; z-index: 25; text-align: center; }
+  .lock { position: absolute; left: 0; right: 0; bottom: 44px; padding: 0 26px; z-index: 25; text-align: center; }
   .lock .ic { font-size: 44px; margin-bottom: 6px; }
   .lock h3 { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
   .lock p { color: var(--grey); font-size: 15px; font-weight: 500; margin-bottom: 16px; }
   .mask { letter-spacing: 2px; }
 
-  .tag { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(44px + env(safe-area-inset-bottom));
-    z-index: 22; white-space: nowrap; background: #1a1a22; border: 1px solid #2e2e3c; border-radius: 999px;
-    padding: 8px 16px; font-size: 14px; font-weight: 700; color: #fff; }
-  .tag b { color: var(--cyan); font-weight: 800; }
+  .top .bot { color: var(--cyan); font-weight: 800; }
+  /* Невысокие экраны (Telegram на компьютере, маленькие телефоны) */
+  @media (max-height: 760px) {
+    .slide { padding-top: calc(64px + env(safe-area-inset-top)); }
+    #app.is-demo .slide { padding-top: calc(112px + env(safe-area-inset-top)); }
+    .label { font-size: 18px; } .x1 { font-size: 64px; } .unit { font-size: 22px; }
+    .row { margin: 8px 0; } .row .v { font-size: 34px; }
+    .friend-name { margin: 18px 0 14px; font-size: 40px; }
+    .list div { padding: 4px 0; font-size: 17px; }
+    .chart { height: 110px; margin-top: 18px; }
+    .grid { margin-top: 14px; } .grid div { padding: 12px; } .grid b { font-size: 24px; }
+    .cover .big { font-size: 52px; } .cover .big.y { font-size: 86px; }
+  }
   .hint { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 0; right: 0;
     text-align: center; color: var(--grey); font-size: 13px; font-weight: 600; z-index: 20; animation: blink 2s infinite; }
   @keyframes blink { 50% { opacity: .35; } }
@@ -257,9 +266,6 @@ function build(d) {
   return S;
 }
 
-// Тег бота — на каждой странице (важно для акции «мишка за репост»)
-const tagHtml = () => BOT ? `<div class="tag">итоги в Telegram → <b>@${esc(BOT)}</b></div>` : "";
-
 // ---------- просмотр ----------
 let slides = [], cur = 0;
 function render() {
@@ -268,17 +274,17 @@ function render() {
     app.innerHTML = `<div class="slide active bg0"><div class="content cover">
       <div class="big x2">ИТОГИ ГОДА</div>
       <p class="muted" style="font-size:18px;margin-top:20px">Пришли боту архив с данными TikTok — и здесь появятся твои итоги.</p>
-      </div></div>` + tagHtml();
+      </div></div>` + (BOT ? `<div class="top"><span></span><span class="bot">@${esc(BOT)}</span></div>` : "");
     return;
   }
   slides = build(D);
   app.classList.toggle("is-demo", !!D.demo);
   app.innerHTML =
     `<div class="bars">${slides.map(() => "<i></i>").join("")}</div>` +
-    `<div class="top"><span>${D.u ? "@" + esc(D.u) : "TikTok"}</span><span>итоги ${D.y}</span></div>` +
+    `<div class="top"><span>${D.u ? "@" + esc(D.u) : "итоги " + D.y}</span>${
+      BOT ? `<span class="bot">@${esc(BOT)}</span>` : `<span>итоги ${D.y}</span>`}</div>` +
     (D.demo ? `<div class="demo">👀 Это пример. Пришли боту свой архив — увидишь свои итоги</div>` : "") +
     slides.map((s, i) => `<div class="slide bg${i % 4}">${s}</div>`).join("") +
-    tagHtml() +
     `<div class="hint" id="hint">нажми, чтобы листать →</div>`;
   show(0);
 }
