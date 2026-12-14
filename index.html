@@ -28,9 +28,16 @@
   .slide { position: absolute; inset: 0; padding: calc(80px + env(safe-area-inset-top)) 26px 40px;
     display: none; flex-direction: column; overflow: hidden; padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
   .slide.active { display: flex; animation: in .35s ease; }
-  @keyframes in { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
-  .glow { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; z-index: -1; }
-  .g-c { background: #147278; } .g-p { background: #7d1630; }
+  @keyframes in { from { opacity: 0; } to { opacity: 1; } }
+  .bg0 { background: radial-gradient(circle at 5% 8%, rgba(20,114,120,.75), transparent 48%),
+                     radial-gradient(circle at 95% 92%, rgba(125,22,48,.8), transparent 50%), var(--bg); }
+  .bg1 { background: radial-gradient(circle at 95% 6%, rgba(20,114,120,.75), transparent 46%),
+                     radial-gradient(circle at 0% 95%, rgba(125,22,48,.8), transparent 50%), var(--bg); }
+  .bg2 { background: radial-gradient(circle at 0% 55%, rgba(20,114,120,.7), transparent 45%),
+                     radial-gradient(circle at 100% 5%, rgba(125,22,48,.8), transparent 46%), var(--bg); }
+  .bg3 { background: radial-gradient(circle at 95% 95%, rgba(20,114,120,.75), transparent 50%),
+                     radial-gradient(circle at 5% 5%, rgba(125,22,48,.8), transparent 45%), var(--bg); }
+  #app.is-demo .slide { padding-top: calc(132px + env(safe-area-inset-top)); }
 
   .content { position: relative; flex: 1; display: flex; flex-direction: column; }
   .label { font-size: 21px; font-weight: 600; margin-bottom: 10px; }
@@ -128,14 +135,6 @@ const plural = (n, a, b, c) => { n = Math.abs(n) % 100; const m = n % 10;
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const fake = () => fmt(1000 + Math.floor(Math.random() * 9000));
 const peak = a => a.reduce((best, v, i) => v > a[best] ? i : best, 0);
-const glows = [
-  [["g-c", "-20%", "-8%", 380], ["g-p", "55%", "65%", 420]],
-  [["g-c", "50%", "-10%", 360], ["g-p", "-25%", "70%", 400]],
-  [["g-c", "-30%", "40%", 360], ["g-p", "60%", "-8%", 380]],
-  [["g-c", "45%", "75%", 420], ["g-p", "-20%", "-10%", 360]],
-];
-const glowHtml = v => glows[v % 4].map(([c, l, t, s]) =>
-  `<div class="glow ${c}" style="left:${l};top:${t};width:${s}px;height:${s}px"></div>`).join("");
 const num = (n, cls = "x1") => `<div class="big ${cls}" data-count="${n}">${fmt(n)}</div>`;
 const chart = (vals, hl, h) => `<div class="chart ${h ? "h" : ""}">${vals.map((v, i) =>
   `<div class="${i === hl ? "hl" : ""}" style="height:${Math.max(3, 100 * v / Math.max(...vals, 1))}%;animation-delay:${i * 25}ms"></div>`).join("")}</div>`;
@@ -259,18 +258,19 @@ let slides = [], cur = 0;
 function render() {
   const app = document.getElementById("app");
   if (!D) {
-    app.innerHTML = `<div class="slide active">${glowHtml(0)}<div class="content cover">
+    app.innerHTML = `<div class="slide active bg0"><div class="content cover">
       <div class="big x2">ИТОГИ ГОДА</div>
       <p class="muted" style="font-size:18px;margin-top:20px">Пришли боту архив с данными TikTok — и здесь появятся твои итоги.</p>
       </div></div>`;
     return;
   }
   slides = build(D);
+  app.classList.toggle("is-demo", !!D.demo);
   app.innerHTML =
     `<div class="bars">${slides.map(() => "<i></i>").join("")}</div>` +
     `<div class="top"><span>${D.u ? "@" + esc(D.u) : "TikTok"}</span><span>итоги ${D.y}</span></div>` +
-    (D.demo ? `<div class="demo">Это пример. Пришли боту свой архив — увидишь свои итоги</div>` : "") +
-    slides.map((s, i) => `<div class="slide">${glowHtml(i)}${s}</div>`).join("") +
+    (D.demo ? `<div class="demo">👀 Это пример. Пришли боту свой архив — увидишь свои итоги</div>` : "") +
+    slides.map((s, i) => `<div class="slide bg${i % 4}">${s}</div>`).join("") +
     `<div class="hint" id="hint">нажми, чтобы листать →</div>`;
   show(0);
 }
