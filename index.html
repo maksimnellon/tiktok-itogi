@@ -148,6 +148,8 @@ const plural = (n, a, b, c) => { n = Math.abs(n) % 100; const m = n % 10;
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const fake = () => fmt(1000 + Math.floor(Math.random() * 9000));
 const peak = a => a.reduce((best, v, i) => v > a[best] ? i : best, 0);
+const dur = m => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60;
+  return h && r ? `${h} ч ${r} мин` : h ? `${h} ч` : `${r} мин`; };
 const num = (n, cls = "x1") => `<div class="big ${cls}" data-count="${n}">${fmt(n)}</div>`;
 const chart = (vals, hl, h) => `<div class="chart ${h ? "h" : ""}">${vals.map((v, i) =>
   `<div class="${i === hl ? "hl" : ""}" style="height:${Math.max(3, 100 * v / Math.max(...vals, 1))}%;animation-delay:${i * 25}ms"></div>`).join("")}</div>`;
@@ -188,17 +190,27 @@ function build(d) {
       ${d.w && d.l ? `<div class="muted">Лайкал примерно каждое ${Math.max(1, Math.round(d.w / d.l))}-е видео</div>` : ""}
     </div>`);
 
-    const ph = peak(d.h);
-    S.push(`<div class="content"><div class="label">Твой ритм</div>
+    const hrs = d.sbh && d.ss ? d.sbh : d.h;
+    const ph = d.ss ? d.sh : peak(d.h);
+    S.push(`<div class="content"><div class="label">Чаще всего ты заходишь<br>в TikTok в</div>
       <div class="big x1">${String(ph).padStart(2, "0")}:00</div>
-      <div class="sub muted">любимое время для ленты</div>
-      ${chart(d.h, ph, true)}
-      <div class="ticks">${d.h.map((_, i) => `<span>${i % 6 === 0 ? i : ""}</span>`).join("")}</div>
+      ${chart(hrs, ph, true)}
+      <div class="ticks">${hrs.map((_, i) => `<span>${i % 6 === 0 ? i : ""}</span>`).join("")}</div>
       <div class="spacer"></div>
       ${d.bd ? `<div class="muted">Рекордный день</div><div style="font-size:24px;font-weight:800;margin-bottom:16px">${
         +d.bd[0].slice(8)} ${MONTHS_GEN[+d.bd[0].slice(5, 7) - 1]} — ${fmt(d.bd[1])} видео</div>` : ""}
       <div class="muted">После полуночи (0:00–6:00)</div>
       <div style="font-size:24px;font-weight:800">${d.ns}% просмотров</div>
+    </div>`);
+
+    if (d.ss) S.push(`<div class="content"><div class="label">Каждый день ты проводил<br>в TikTok примерно</div>
+      <div class="big x1 fit">≈ ${dur(d.tm)}</div><div style="height:26px"></div>
+      ${row("≈ " + fmt(d.th), plural(d.th, "час", "часа", "часов") + " за год — это ≈ " + fmt(d.th / 24) + " " +
+        plural(Math.round(d.th / 24), "сутки", "суток", "суток") + " без перерыва", "var(--pink)")}
+      ${row(d.ss, plural(d.ss, "раз", "раза", "раз") + " ты заходил в TikTok", "var(--cyan)")}
+      ${d.ls ? `<div class="muted" style="margin-top:8px">Самый долгий заход</div>
+        <div style="font-size:24px;font-weight:800">${dur(d.ls[1])} — ${+d.ls[0].slice(8)} ${MONTHS_GEN[+d.ls[0].slice(5, 7) - 1]}</div>` : ""}
+      <div class="spacer"></div><div class="muted" style="font-size:13px">≈ — оценка по истории просмотров</div>
     </div>`);
 
     if (d.mt) S.push(`<div class="content"><div class="label">Ты отправил друзьям</div>${num(d.vs)}
@@ -226,7 +238,7 @@ function build(d) {
       <div class="sub muted" style="margin-top:12px">${esc(d.p[1])}</div>
       <div class="grid">
         <div><b data-count="${d.w}">0</b><span>видео</span></div>
-        <div><b data-count="${d.l}">0</b><span>${plural(d.l, "лайк", "лайка", "лайков")}</span></div>
+        <div><b data-count="${d.th}">0</b><span>${plural(d.th, "час", "часа", "часов")} в TikTok</span></div>
         <div><b data-count="${d.vs}">0</b><span>отправил друзьям</span></div>
         <div><b data-count="${d.mt}">0</b><span>${plural(d.mt, "сообщение", "сообщения", "сообщений")}</span></div>
       </div>
@@ -245,7 +257,13 @@ function build(d) {
     S.push(`<div class="content locked"><div class="blur">
       <div class="label">Твой ритм</div><div class="big x1">??:00</div>
       ${chart([3,2,1,1,1,1,1,2,3,3,4,4,4,5,5,5,6,6,7,8,9,10,9,8], -1, true)}</div>
-      ${lockBlock("Твой ритм", "Любимый час, рекордный день и сколько ты смотрел ночью")}</div>`);
+      ${lockBlock("Во сколько ты заходишь в TikTok", "Твой час, рекордный день и сколько ты смотрел ночью")}</div>`);
+
+    S.push(`<div class="content locked">
+      <div class="label">Каждый день ты проводил<br>в TikTok примерно</div>
+      <div class="big x1 fit">≈ ? ч ?? мин</div>
+      <div class="blur">${row(fake(), "часов за год", "var(--pink)")}${row(fake(), "раз ты заходил в TikTok", "var(--cyan)")}</div>
+      ${lockBlock("Сколько часов ты провёл в TikTok? ⏳", "Время в день, за год и твой самый долгий заход")}</div>`);
 
     S.push(`<div class="content locked"><div class="blur">
       <div class="label">Ты отправил друзьям</div><div class="big x1">${fake()}</div><div class="unit">видео</div>
