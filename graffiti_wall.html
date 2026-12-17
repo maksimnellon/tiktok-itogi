@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Стена зрителей — оверлей для эфира</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik+Spray+Paint&family=Montserrat:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  /*
+    Оверлей рисуется в «холсте» 1080×1920 (вертикальный эфир) и масштабируется под окно.
+    Параметры в адресе:
+      ?user=ник_в_tiktok&key=API_КЛЮЧ   — подключение к эфиру через TikTool (tik.tools)
+      ?demo=1                           — демо: события генерируются сами (для проверки)
+      &likes=500                        — сколько лайков нужно для ника на стене
+      &music=0                          — без фоновой музыки
+      &reset=1                          — очистить стену (начать эфир с чистой стены)
+      &autostart=1                      — запуск без нажатия (для LIVE Studio / OBS)
+  */
+  :root { --cyan:#25f4ee; --pink:#fe2c55; --yellow:#ffd84a; --lime:#b9ff4a; --white:#fff; --grey:#a7a7b8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:100%; height:100%; background:#000; overflow:hidden; font-family:Montserrat, system-ui, sans-serif; }
+  #stage { position:absolute; left:50%; top:50%; width:1080px; height:1920px; transform-origin:center center; overflow:hidden; }
+
+  /* Кирпичная стена */
+  #wallbg { position:absolute; inset:0;
+    background:
+      radial-gradient(circle at 15% 12%, rgba(37,244,238,.18), transparent 40%),
+      radial-gradient(circle at 85% 80%, rgba(254,44,85,.22), transparent 45%),
+      linear-gradient(#1b1b22 0 0);
+  }
+  #bricks { position:absolute; inset:0; opacity:.9; }
+  #paint { position:absolute; inset:0; }
+
+  .header { position:absolute; top:70px; left:0; right:0; text-align:center; color:#fff; }
+  .header h1 { font-family:"Rubik Spray Paint", "Montserrat", sans-serif; font-weight:400; font-size:92px; line-height:1;
+    letter-spacing:2px; text-shadow:-5px -3px 0 var(--cyan), 5px 3px 0 var(--pink); }
+  .rules { display:inline-flex; gap:16px; margin-top:24px; }
+  .rule { background:rgba(10,10,14,.78); border:2px solid rgba(255,255,255,.14); border-radius:999px;
+    padding:14px 26px; font-size:27px; font-weight:800; white-space:nowrap; }
+  .rule b { color:var(--yellow); }
+
+  /* Прогресс лайков */
+  #progress { position:absolute; left:50px; right:50px; top:300px; display:flex; flex-direction:column; gap:12px; }
+  .pbar { background:rgba(10,10,14,.72); border-radius:18px; padding:12px 20px; color:#fff; font-size:26px; font-weight:700;
+    display:flex; align-items:center; gap:16px; }
+  .pbar .name { width:330px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pbar .track { display:block; flex:1; height:14px; background:rgba(255,255,255,.12); border-radius:9px; overflow:hidden; }
+  .pbar .fill { display:block; height:100%; background:linear-gradient(90deg, var(--cyan), var(--pink)); border-radius:9px; transition:width .4s; }
+  .pbar .num { width:150px; text-align:right; color:var(--grey); font-size:24px; }
+
+  /* Нижняя зона: приветствия и ответы */
+  #feed { position:absolute; left:50px; right:50px; top:1150px; bottom:390px; display:flex; flex-direction:column;
+    justify-content:flex-end; gap:14px; align-items:flex-start; overflow:hidden; }
+  .bubble { max-width:100%; background:rgba(10,10,14,.86); border:2px solid rgba(255,255,255,.12); color:#fff;
+    border-radius:26px; padding:14px 24px; font-size:29px; font-weight:700; line-height:1.22;
+    animation: pop .35s cubic-bezier(.2,1.4,.4,1) both; }
+  .bubble .who { color:var(--cyan); }
+  .bubble.reply { border-color:rgba(254,44,85,.6); }
+  .bubble.reply .tag { display:block; font-size:22px; color:var(--grey); font-weight:600; margin-bottom:4px; }
+  .bubble.welcome { border-color:rgba(255,216,74,.55); }
+  .bubble.gone { animation: out .5s ease forwards; }
+  @keyframes pop { from { transform:translateY(30px) scale(.9); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes out { to { transform:translateX(-60px); opacity:0; } }
+
+  /* Баннер про итоги */
+  #banner { position:absolute; left:40px; right:40px; bottom:170px; text-align:center;
+    background:linear-gradient(90deg, rgba(37,244,238,.16), rgba(254,44,85,.22)); border:2px solid rgba(255,255,255,.2);
+    border-radius:30px; padding:22px 16px; color:#fff; font-size:35px; font-weight:900; white-space:nowrap;
+    animation: pulse 3.2s ease-in-out infinite; }
+  #banner small { display:block; font-size:26px; font-weight:600; color:#e9e9f2; margin-top:6px; }
+  @keyframes pulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.025); } }
+
+  /* Служебное (виден только в демо и до запуска) */
+  #status { position:absolute; right:22px; top:22px; width:14px; height:14px; border-radius:50%; background:#666; }
+  #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:18px;
+    background:rgba(0,0,0,.78); color:#fff; font-size:22px; z-index:99; cursor:pointer; text-align:center; }
+  #start b { font-size:34px; }
+  #help { position:fixed; left:10px; bottom:10px; color:#999; font:13px monospace; z-index:98; background:rgba(0,0,0,.6); padding:6px 8px; border-radius:6px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wallbg"></div>
+  <canvas id="bricks" width="1080" height="1920"></canvas>
+  <canvas id="paint" width="1080" height="1920"></canvas>
+  <div id="status" title="подключение"></div>
+
+  <div class="header">
+    <h1>СТЕНА ЗРИТЕЛЕЙ</h1>
+    <div class="rules">
+      <div class="rule">❤️ <b id="likeGoal">500</b> лайков — ник на стене</div>
+      <div class="rule">🌹 подарок — <b>большой ник</b></div>
+    </div>
+  </div>
+
+  <div id="progress"></div>
+  <div id="feed"></div>
+  <div id="banner">🎬 Свои итоги года — по ссылке в профиле ↗<small>сколько видео ты посмотрел и кто твой лучший друг</small></div>
+</div>
+
+<div id="start"><b>🎨 Стена зрителей</b>Нажми, чтобы включить звук и запустить<br><span style="color:#aaa;font-size:16px">(браузеры не дают играть звук без нажатия)</span></div>
+<div id="help" hidden>демо: J — зашёл · C — коммент · L — лайки · G — подарок · M — музыка вкл/выкл</div>
+
+<script>
+// ============================ НАСТРОЙКИ ============================
+const P = new URLSearchParams(location.search);
+const TT_USER = (P.get("user") || "").replace(/^@/, "");
+const TT_KEY = P.get("key") || "";
+const DEMO = P.get("demo") === "1" || (!TT_USER && !P.get("ws"));
+const LIKE_GOAL = +(P.get("likes") || 500);
+const MUSIC_ON = P.get("music") !== "0";
+const MAX_NAMES = 18;           // сколько ников помещается на стене, старые потом закрашиваются
+document.getElementById("likeGoal").textContent = LIKE_GOAL;
+
+// Ответы на сообщения в чате (по ключевым словам). {name} — ник зрителя.
+const REPLIES = [
+  [/итог|узна|посмотр|где|как|ссылк|бот|телег/i, "{name}, свои итоги года — по ссылке в профиле 👆"],
+  [/стен|ник|попаст|нарису|напиш/i, "{name}, {goal} лайков — и твой ник на стене 🎨 подарок — большой ник 🌹"],
+  [/привет|хай|ку\b|здраст|qq|hello|hi\b/i, "привет, {name}! 👋 жми лайки — нарисую твой ник баллончиком 🎨"],
+  [/сколько|видео|час/i, "{name}, угадай, сколько видео ты посмотрел за год 👀 точная цифра — в итогах по ссылке в профиле"],
+  [/круто|топ|класс|имба|❤|🔥|кайф/i, "{name}, спасибо! 🔥 оставайся, сейчас нарисуем ещё ники"],
+];
+const HYPE = [
+  "кто следующий на стене? 🎨 жмите лайки!",
+  "{name}, ещё немного лайков — и твой ник на стене 👀",
+  "розы рисуются огромными буквами 🌹",
+  "сколько часов ты провёл в TikTok в этом году? ⏳ итоги — по ссылке в профиле",
+];
+// ===================================================================
+
+// --- масштаб 1080×1920 под окно ---
+const stage = document.getElementById("stage");
+function fit() {
+  const k = Math.min(innerWidth / 1080, innerHeight / 1920);
+  stage.style.transform = `translate(-50%, -50%) scale(${k})`;
+}
+addEventListener("resize", fit); fit();
+
+// --- кирпичи ---
+(function drawBricks() {
+  const c = document.getElementById("bricks").getContext("2d");
+  const bw = 135, bh = 62;
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let row = 0; row * bh < 1920; row++) {
+    const off = row % 2 ? -bw / 2 : 0;
+    for (let x = off; x < 1080; x += bw) {
+      const v = 30 + rnd() * 14;
+      c.fillStyle = `rgb(${v + 8},${v},${v + 6})`;
+      c.fillRect(x + 3, row * bh + 3, bw - 6, bh - 6);
+      // фактура
+      for (let i = 0; i < 14; i++) {
+        c.fillStyle = `rgba(255,255,255,${rnd() * .035})`;
+        c.fillRect(x + 3 + rnd() * (bw - 10), row * bh + 3 + rnd() * (bh - 10), 2 + rnd() * 6, 1 + rnd() * 3);
+      }
+    }
+  }
+  c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 0, 1080, 1920);
+})();
+
+// ============================ ЗВУК ============================
+let AC = null, master = null, musicGain = null, noiseBuf = null, musicTimer = null, musicOn = MUSIC_ON;
+function audio() {
+  if (AC) return AC;
+  AC = new (window.AudioContext || window.webkitAudioContext)();
+  master = AC.createGain(); master.gain.value = 0.9; master.connect(AC.destination);
+  musicGain = AC.createGain(); musicGain.gain.value = 0.16; musicGain.connect(master);
+  noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return AC;
+}
+function noise(dest) { const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.connect(dest); return s; }
+
+// «клац-клац» — шарик в баллончике
+function rattle(t) {
+  for (let i = 0; i < 3; i++) {
+    const g = AC.createGain(), f = AC.createBiquadFilter();
+    f.type = "bandpass"; f.frequency.value = 2600 + Math.random() * 800; f.Q.value = 6;
+    const s = noise(f); f.connect(g); g.connect(master);
+    const t0 = t + i * 0.11;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.55, t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.05);
+    s.start(t0); s.stop(t0 + 0.06);
+  }
+  return t + 0.36;
+}
+// «пшшшш» — распыление
+function spraySound(duration) {
+  if (!AC) return;
+  const t = rattle(AC.currentTime + 0.01);
+  const hp = AC.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 2200;
+  const bp = AC.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 6500; bp.Q.value = 0.6;
+  const g = AC.createGain();
+  const s = noise(hp); hp.connect(bp); bp.connect(g); g.connect(master);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.5, t + 0.06);
+  // лёгкие «пульсации» нажатия
+  for (let x = t + 0.1; x < t + duration; x += 0.18 + Math.random() * 0.12) {
+    g.gain.linearRampToValueAtTime(0.32 + Math.random() * 0.2, x);
+  }
+  g.gain.linearRampToValueAtTime(0.45, t + duration);
+  g.gain.exponentialRampToValueAtTime(0.001, t + duration + 0.18);
+  s.start(t); s.stop(t + duration + 0.25);
+}
+function ding(kind) {
+  if (!AC) return;
+  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = "triangle"; o.frequency.setValueAtTime(kind === "join" ? 880 : 660, t);
+  o.frequency.exponentialRampToValueAtTime(kind === "join" ? 1320 : 990, t + 0.12);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.4);
+}
+
+// --- фоновая музыка: спокойный бит, сгенерированный здесь же (без авторских прав) ---
+const CHORDS = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 65]]; // Am7 Fmaj7 Cmaj7 G7
+const BPM = 84, BEAT = 60 / BPM;
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+function pad(notes, t, len) {
+  const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 900; f.connect(musicGain);
+  notes.forEach(n => {
+    [0, 7].forEach(det => {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = "sawtooth"; o.frequency.value = mtof(n); o.detune.value = det;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.035, t + 0.4);
+      g.gain.setValueAtTime(0.035, t + len - 0.5); g.gain.linearRampToValueAtTime(0.0001, t + len);
+      o.connect(g); g.connect(f); o.start(t); o.stop(t + len + 0.05);
+    });
+  });
+  const b = AC.createOscillator(), bg = AC.createGain();   // бас
+  b.type = "sine"; b.frequency.value = mtof(notes[0] - 12);
+  bg.gain.setValueAtTime(0.0001, t); bg.gain.linearRampToValueAtTime(0.18, t + 0.05);
+  bg.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  b.connect(bg); bg.connect(musicGain); b.start(t); b.stop(t + len);
+}
+function kick(t) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.18);
+  g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+  o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + 0.4);
+}
+function hat(t, v) {
+  const f = AC.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 7000;
+  const g = AC.createGain(); const s = noise(f); f.connect(g); g.connect(musicGain);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+  s.start(t); s.stop(t + 0.06);
+}
+function snare(t) {
+  const f = AC.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1800; f.Q.value = 0.8;
+  const g = AC.createGain(); const s = noise(f); f.connect(g); g.connect(musicGain);
+  g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  s.start(t); s.stop(t + 0.2);
+}
+let barIdx = 0, nextBar = 0;
+function scheduleMusic() {
+  if (!musicOn) return;
+  while (nextBar < AC.currentTime + 1.5) {
+    const t = nextBar, len = BEAT * 4;
+    pad(CHORDS[barIdx % 4], t, len);
+    for (let b = 0; b < 4; b++) {
+      const bt = t + b * BEAT;
+      if (b === 0 || (b === 2 && barIdx % 2)) kick(bt);
+      if (b === 2 && !(barIdx % 2)) kick(bt + BEAT / 2);
+      if (b === 1 || b === 3) snare(bt);
+      hat(bt, 0.08); hat(bt + BEAT / 2, 0.05);
+    }
+    barIdx++; nextBar += len;
+  }
+}
+function setMusic(on) {
+  musicOn = on;
+  if (on) { nextBar = Math.max(nextBar, AC.currentTime + 0.1); scheduleMusic(); }
+}
+
+// ============================ РИСОВАНИЕ БАЛЛОНЧИКОМ ============================
+const paint = document.getElementById("paint").getContext("2d");
+const WALL = { x: 40, y: 520, w: 1000, h: 600 };       // зона стены для ников
+const COLORS = ["#25f4ee", "#fe2c55", "#ffd84a", "#b9ff4a", "#ff8a3d", "#c08bff", "#ffffff"];
+let items = [];          // нарисованные ники: {x,y,w,h,canvas}
+let queue = [], busy = false;
+
+function placeBox(w, h) {
+  for (let tries = 0; tries < 60; tries++) {
+    const x = WALL.x + Math.random() * Math.max(1, WALL.w - w), y = WALL.y + Math.random() * Math.max(1, WALL.h - h);
+    const ok = items.every(it => x + w < it.x - 10 || x > it.x + it.w + 10 || y + h < it.y - 6 || y > it.y + it.h + 6);
+    if (ok) return { x, y };
+  }
+  return null;
+}
+function redraw(extra) {
+  paint.clearRect(0, 0, 1080, 1920);
+  items.forEach(it => { paint.save(); paint.globalAlpha = it.alpha ?? 1; paint.drawImage(it.canvas, it.x, it.y); paint.restore(); });
+  if (extra) paint.drawImage(extra.canvas, extra.x, extra.y);
+}
+
+function sprayName(name, big, instant) {
+  queue.push({ name, big, instant });
+  if (!busy) nextSpray();
+}
+function nextSpray() {
+  const job = queue.shift();
+  if (!job) { busy = false; return; }
+  busy = true;
+  const fontSize = job.big ? 120 : 64;
+  const font = `${fontSize}px "Rubik Spray Paint", "Montserrat", sans-serif`;
+  const meas = document.createElement("canvas").getContext("2d"); meas.font = font;
+  const text = "@" + job.name;
+  const tw = Math.min(meas.measureText(text).width, WALL.w - 40);
+  const pad = 40, W = Math.ceil(tw + pad * 2), H = Math.ceil(fontSize * 1.35 + pad * 2 + 50);
+  let pos = placeBox(W, H - 50);
+  while (!pos && items.length) { items.shift(); pos = placeBox(W, H - 50); }  // стена полная — закрашиваем старый
+  if (!pos) pos = { x: WALL.x, y: WALL.y };
+  if (items.length >= MAX_NAMES) items.shift();
+
+  // маска букв
+  const mask = document.createElement("canvas"); mask.width = W; mask.height = H;
+  const mctx = mask.getContext("2d"); mctx.font = font; mctx.textBaseline = "middle";
+  const angle = (Math.random() - 0.5) * 0.12;
+  mctx.translate(W / 2, pad + fontSize * 0.7); mctx.rotate(angle);
+  mctx.fillText(text, -tw / 2, 0, tw);
+  const md = mctx.getImageData(0, 0, W, H).data;
+
+  const out = document.createElement("canvas"); out.width = W; out.height = H;
+  const o = out.getContext("2d");
+  const color = job.big ? COLORS[Math.floor(Math.random() * 4)] : COLORS[Math.floor(Math.random() * COLORS.length)];
+  const dur = (job.big ? 2.4 : 1.3) + text.length * 0.03;
+  if (job.instant) {
+    const tint = document.createElement("canvas"); tint.width = W; tint.height = H;
+    const tc = tint.getContext("2d"); tc.drawImage(mask, 0, 0); tc.globalCompositeOperation = "source-in";
+    tc.fillStyle = color; tc.fillRect(0, 0, W, H);
+    o.save(); o.shadowColor = color; o.shadowBlur = job.big ? 24 : 12; o.globalAlpha = 0.95; o.drawImage(tint, 0, 0); o.restore();
+    items.push({ x: pos.x, y: pos.y, w: W, h: H - 50, canvas: out });
+    redraw(); nextSpray(); return;
+  }
+  spraySound(dur);
+  const t0 = performance.now() + 360;          // после «клац-клац»
+  const top = pad, bot = pad + fontSize * 1.4, left = W / 2 - tw / 2 - 10, right = W / 2 + tw / 2 + 10;
+  const item = { x: pos.x, y: pos.y, w: W, h: H - 50, canvas: out };
+  o.fillStyle = color;
+
+  function frame(now) {
+    const k = (now - t0) / (dur * 1000);
+    if (k < 0) { requestAnimationFrame(frame); return; }
+    const kk = Math.min(1, k);
+    // сопло ходит зигзагом слева направо
+    const nx = left + (right - left) * kk;
+    for (let pass = 0; pass < 3; pass++) {
+      const ny = top + (bot - top) * (0.5 + 0.5 * Math.sin(now / 55 + pass * 2.1));
+      for (let i = 0; i < (job.big ? 260 : 150); i++) {
+        const r = (job.big ? 34 : 20) * Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * 0.55;
+        const a = Math.random() * Math.PI * 2;
+        const px = nx + Math.cos(a) * r, py = ny + Math.sin(a) * r;
+        const ix = px | 0, iy = py | 0;
+        if (ix < 0 || iy < 0 || ix >= W || iy >= H) continue;
+        const inside = md[(iy * W + ix) * 4 + 3] > 40;
+        if (inside) { o.globalAlpha = 0.55; o.fillRect(px, py, 2.2, 2.2); }
+        else if (Math.random() < 0.035) { o.globalAlpha = 0.18; o.fillRect(px, py, 1.6, 1.6); }
+      }
+    }
+    o.globalAlpha = 1;
+    redraw(item);
+    if (k < 1) { requestAnimationFrame(frame); return; }
+    finish();
+  }
+  function finish() {
+    // чёткие буквы поверх напыления + свечение
+    const tint = document.createElement("canvas"); tint.width = W; tint.height = H;
+    const tc = tint.getContext("2d"); tc.drawImage(mask, 0, 0); tc.globalCompositeOperation = "source-in";
+    tc.fillStyle = color; tc.fillRect(0, 0, W, H);
+    o.save(); o.shadowColor = color; o.shadowBlur = job.big ? 24 : 12; o.globalAlpha = 0.95; o.drawImage(tint, 0, 0); o.restore();
+    // подтёки краски
+    const drips = [];
+    for (let i = 0; i < (job.big ? 7 : 4); i++) {
+      for (let tries = 0; tries < 40; tries++) {
+        const x = left + Math.random() * (right - left);
+        let yb = -1;
+        for (let y = H - 1; y > 0; y--) if (md[(y * W + (x | 0)) * 4 + 3] > 120) { yb = y; break; }
+        if (yb > 0) { drips.push({ x, y: yb, len: 12 + Math.random() * (job.big ? 46 : 24), w: 2 + Math.random() * (job.big ? 4 : 2.5) }); break; }
+      }
+    }
+    const d0 = performance.now();
+    (function drip(now) {
+      const k = Math.min(1, (now - d0) / 900);
+      drips.forEach(d => {
+        o.fillStyle = color; o.globalAlpha = 0.85;
+        const l = d.len * k; o.fillRect(d.x - d.w / 2, d.y, d.w, l);
+        o.beginPath(); o.arc(d.x, d.y + l, d.w * 0.75, 0, Math.PI * 2); o.fill();
+      });
+      o.globalAlpha = 1; redraw(item);
+      if (k < 1) requestAnimationFrame(drip);
+      else { items.push(item); redraw(); save(); setTimeout(nextSpray, 400); }
+    })(d0);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ники сохраняются, чтобы после перезапуска стена не была пустой
+function save() {
+  try { localStorage.setItem("wall_names", JSON.stringify(painted.slice(-MAX_NAMES))); } catch (e) {}
+}
+const painted = [];
+
+// ============================ ЛЕНТА: ПРИВЕТСТВИЯ И ОТВЕТЫ ============================
+const feed = document.getElementById("feed");
+function bubble(html, cls, ttl = 7000) {
+  const el = document.createElement("div");
+  el.className = "bubble " + cls; el.innerHTML = html;
+  feed.appendChild(el);
+  while (feed.children.length > 3) feed.firstElementChild.remove();
+  setTimeout(() => { el.classList.add("gone"); setTimeout(() => el.remove(), 500); }, ttl);
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let lastWelcome = 0, welcomeQueue = [];
+function welcome(name) {
+  welcomeQueue.push(name);
+  if (welcomeQueue.length > 6) welcomeQueue.shift();   // при наплыве не захламляем экран
+}
+setInterval(() => {
+  if (!welcomeQueue.length) return;
+  const names = welcomeQueue.splice(0, 3);
+  bubble(`👋 Привет, ${names.map(n => `<span class="who">@${esc(n)}</span>`).join(", ")}! Жми лайки — нарисую твой ник 🎨`, "welcome", 6000);
+  ding("join");
+}, 2600);
+
+let lastReply = 0, chatCount = 0;
+function onChat(name, text) {
+  chatCount++;
+  const now = Date.now();
+  if (now - lastReply < 5000) return;                    // не чаще раза в 5 секунд
+  let answer = null;
+  for (const [re, ans] of REPLIES) if (re.test(text)) { answer = ans; break; }
+  if (!answer && chatCount % 6 === 0) answer = HYPE[Math.floor(Math.random() * HYPE.length)];
+  if (!answer) return;
+  lastReply = now;
+  const msg = esc(answer).replace(/\{name\}/g, `<span class="who">@${esc(name)}</span>`).replace(/\{goal\}/g, LIKE_GOAL);
+  bubble(`<span class="tag">💬 @${esc(name)}: ${esc(text).slice(0, 60)}</span>${msg}`, "reply", 8000);
+  ding("reply");
+}
+
+// ============================ ЛАЙКИ И ПОДАРКИ ============================
+const likes = {};                // ник → лайков с последнего рисования
+const done = new Set();          // кто уже на стене за лайки (повторно — после следующих 500)
+const progressEl = document.getElementById("progress");
+function renderProgress() {
+  const top = Object.entries(likes).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  progressEl.innerHTML = top.map(([n, v]) =>
+    `<div class="pbar"><span class="name">@${esc(n)}</span><span class="track"><span class="fill" style="width:${Math.min(100, v / LIKE_GOAL * 100)}%"></span></span><span class="num">${Math.min(v, LIKE_GOAL)}/${LIKE_GOAL}</span></div>`).join("");
+}
+function onLike(name, count) {
+  likes[name] = (likes[name] || 0) + count;
+  if (likes[name] >= LIKE_GOAL) {
+    likes[name] -= LIKE_GOAL;
+    painted.push({ name, big: false });
+    sprayName(name, false);
+    bubble(`🎨 <span class="who">@${esc(name)}</span> набрал ${LIKE_GOAL} лайков — рисую на стене!`, "welcome", 5000);
+  }
+  renderProgress();
+}
+const GIFT_RU = { "rose": "розу", "tiktok": "подарок TikTok", "heart me": "сердечко", "finger heart": "сердечко",
+  "perfume": "духи", "doughnut": "пончик", "ice cream cone": "мороженое", "gg": "GG" };
+function onGift(name, giftName) {
+  giftName = GIFT_RU[String(giftName || "").toLowerCase()] || giftName;
+  painted.push({ name, big: true });
+  sprayName(name, true);
+  bubble(`🌹 <span class="who">@${esc(name)}</span>, спасибо за ${esc(giftName || "подарок")}! Рисую тебя крупно ✨`, "reply", 7000);
+}
+
+// ============================ ПОДКЛЮЧЕНИЕ К ЭФИРУ ============================
+const statusEl = document.getElementById("status");
+function handle(ev, d) {
+  if (!d) return;
+  const u = d.user || d;
+  const name = u.uniqueId || u.nickname || d.uniqueId || d.nickname;
+  if (!name) return;
+  if (ev === "member") welcome(name);
+  else if (ev === "chat") onChat(name, d.comment || d.text || "");
+  else if (ev === "like") onLike(name, +(d.likeCount || d.count || 1));
+  else if (ev === "gift") {
+    // у серий подарков (giftType 1) ждём конца серии
+    if (d.giftType === 1 && d.repeatEnd === false) return;
+    onGift(name, d.giftName || (d.gift && d.gift.name));
+  }
+}
+function connect() {
+  let url = P.get("ws");
+  if (!url && TT_USER && TT_KEY) url = `wss://api.tik.tools?uniqueId=${encodeURIComponent(TT_USER)}&apiKey=${encodeURIComponent(TT_KEY)}`;
+  if (!url) return;
+  const ws = new WebSocket(url);
+  ws.onopen = () => { statusEl.style.background = "#2ecc71"; };
+  ws.onmessage = e => {
+    try { const m = JSON.parse(e.data); handle(m.event || m.type, m.data || m); } catch (err) {}
+  };
+  ws.onclose = () => { statusEl.style.background = "#e74c3c"; setTimeout(connect, 5000); };  // переподключение
+  ws.onerror = () => ws.close();
+}
+
+// ============================ ДЕМО ============================
+const DEMO_NAMES = ["dasha_lmn84", "kirill.vxz", "sonya_mlk22", "tim.4ik_07", "lera.prs", "vanya_kot19", "nastya.qw",
+  "polina.vrk_03", "egor_lzt", "alina.swq", "nikitos_k88", "mila_drn", "artem.pv12", "katya_zh0"];
+const DEMO_CHAT = ["привет", "как посмотреть свои итоги?", "круто 🔥", "как попасть на стену", "сколько видео я посмотрел интересно", "ахаха", "топ"];
+const rn = a => a[Math.floor(Math.random() * a.length)];
+function demoTick() {
+  const r = Math.random();
+  if (r < 0.22) handle("member", { user: { uniqueId: rn(DEMO_NAMES) } });
+  else if (r < 0.45) handle("chat", { user: { uniqueId: rn(DEMO_NAMES) }, comment: rn(DEMO_CHAT) });
+  else if (r < 0.93) handle("like", { user: { uniqueId: rn(DEMO_NAMES.slice(0, 5)) }, likeCount: 15 + Math.floor(Math.random() * 60) });
+  else handle("gift", { user: { uniqueId: rn(DEMO_NAMES) }, giftName: "Rose", giftType: 1, repeatEnd: true });
+}
+addEventListener("keydown", e => {
+  const k = e.key.toLowerCase(), n = rn(DEMO_NAMES);
+  if (k === "j" || k === "о") handle("member", { user: { uniqueId: n } });
+  if (k === "c" || k === "с") handle("chat", { user: { uniqueId: n }, comment: rn(DEMO_CHAT) });
+  if (k === "l" || k === "д") handle("like", { user: { uniqueId: n }, likeCount: LIKE_GOAL });
+  if (k === "g" || k === "п") handle("gift", { user: { uniqueId: n }, giftName: "Rose" });
+  if (k === "m" || k === "ь") { if (AC) setMusic(!musicOn); }
+});
+
+// ============================ СТАРТ ============================
+async function boot() {
+  document.getElementById("start").remove();
+  try { await document.fonts.load('64px "Rubik Spray Paint"'); } catch (e) {}
+  audio(); if (AC.state === "suspended") AC.resume();
+  if (musicOn) { nextBar = AC.currentTime + 0.2; }
+  setInterval(() => { if (AC && musicOn) scheduleMusic(); }, 500);
+  if (P.get("reset") === "1") { try { localStorage.removeItem("wall_names"); } catch (e) {} }
+  // вернуть ники с прошлого эфира (без анимации и звука)
+  try {
+    const old = JSON.parse(localStorage.getItem("wall_names") || "[]");
+    old.forEach(o => { painted.push(o); sprayName(o.name, o.big, true); });
+  } catch (e) {}
+  if (DEMO) {
+    document.getElementById("help").hidden = false;
+    statusEl.style.background = "#f1c40f";
+    setInterval(demoTick, 700);
+    setTimeout(() => handle("gift", { user: { uniqueId: "polina.vrk_03" }, giftName: "Rose" }), 800);
+  } else connect();
+}
+document.getElementById("start").addEventListener("click", boot, { once: true });
+// В OBS/LIVE Studio нажатие не нужно: запуск по параметру autostart=1
+if (P.get("autostart") === "1") setTimeout(boot, 300);
+</script>
+</body>
+</html>
